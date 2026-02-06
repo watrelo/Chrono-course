@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Chronométrage Club – Version Complète</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#222;color:white}
+#container{display:flex;height:100vh}
+#controle{width:40%;background:#f4f4f4;color:black;padding:10px;overflow:auto}
+#public{width:60%;background:black;text-align:center;padding-top:10px}
+table{border-collapse:collapse;width:100%;margin-top:5px}
+th,td{border:1px solid #999;padding:4px;text-align:center}
+button{font-size:16px;padding:8px;margin:3px}
+#chrono{font-size:70px}
+#rebours{font-size:60px;color:orange}
+#etat{font-size:40px;margin-top:10px}
+#nom{font-size:30px;color:#aaa}
+#classement{font-size:22px;margin-top:10px}
+</style>
+</head>
+
+<body>
+
+<div id="container">
+
+<!-- ================= CONTROLE ================= -->
+<div id="controle">
+<h2>Poste de chronométrage</h2>
+
+<button onclick="startCourse()">▶️ Départ</button>
+<button onclick="pauseCourse()">⏸ Pause</button>
+<button onclick="stopCourse()">⛔ Stop</button>
+<button onclick="arrivee()">🏁 Arrivée</button>
+
+<table id="table">
+<tr>
+<th>Dossard</th><th>Nom</th><th>Départ</th><th>Arrivée</th><th>Temps</th><th>Rang</th>
+</tr>
+<script>
+for(let i=1;i<=20;i++){
+ document.write(`<tr onclick="selectRow(this)">
+ <td>${i}</td>
+ <td contenteditable="true"></td>
+ <td></td><td></td><td></td><td></td>
+ </tr>`);
+}
+</script>
+</table>
+</div>
+
+<!-- ================= PUBLIC ================= -->
+<div id="public">
+<div id="chrono">00:00:00</div>
+<div id="rebours">60</div>
+<div id="etat">EN ATTENTE</div>
+<div id="nom"></div>
+<div id="classement"></div>
+</div>
+
+</div>
+
+<script>
+let coureurs=[],index=0;
+let startTime=0,paused=false,pauseTime=0;
+let departPrevu=0,course=false;
+let selectedRow=null;
+
+function selectRow(r){
+ if(selectedRow) selectedRow.style.background="";
+ selectedRow=r;
+ r.style.background="#cce5ff";
+}
+
+function format(sec){
+ let m=Math.floor(sec/60),s=sec%60;
+ return String(m).padStart(2,'0')+":"+String(s).padStart(2,'0');
+}
+
+function beep(){
+ let a=new (window.AudioContext||window.webkitAudioContext)();
+ let o=a.createOscillator();
+ o.connect(a.destination);
+ o.start();
+ o.stop(a.currentTime+0.15);
+}
+
+function startCourse(){
+ coureurs=[];
+ document.querySelectorAll("#table tr").forEach((r,i)=>{
+  if(i>0){
+   coureurs.push({row:r});
+  }
+ });
+ index=0;
+ startTime=Date.now();
+ departPrevu=Date.now()+60000;
+ course=true;
+ paused=false;
+ document.getElementById("etat").innerText="1er départ dans 1 minute";
+}
+
+function pauseCourse(){
+ if(!course) return;
+ paused=!paused;
+ if(paused){
+  pauseTime=Date.now();
+  document.getElementById("etat").innerText="PAUSE";
+ } else {
+  let d=Date.now()-pauseTime;
+  startTime+=d;
+  departPrevu+=d;
+ }
+}
+
+function stopCourse(){
+ course=false;
+ document.getElementById("etat").innerText="COURSE ARRÊTÉE";
+}
+
+function arrivee(){
+ if(!selectedRow || !course) return;
+ let t=Math.floor((Date.now()-startTime)/1000);
+ selectedRow.cells[3].innerText=format(t);
+ let dep=selectedRow.cells[2].innerText;
+ if(dep){
+  let d=dep.split(":");
+  let ds=+d[0]*60+ +d[1];
+  selectedRow.cells[4].innerText=format(t-ds);
+ }
+ classement();
+}
+
+function classement(){
+ let rows=[...document.querySelectorAll("#table tr")].slice(1)
+  .filter(r=>r.cells[4].innerText);
+ rows.sort((a,b)=>{
+  let ta=a.cells[4].innerText.split(":").reduce((m,s)=>m*60+ +s);
+  let tb=b.cells[4].innerText.split(":").reduce((m,s)=>m*60+ +s);
+  return ta-tb;
+ });
+ rows.forEach((r,i)=>r.cells[5].innerText=i+1);
+ document.getElementById("classement").innerHTML=
+   "<b>Classement</b><br>"+
+   rows.map(r=>`${r.cells[5].innerText}. ${r.cells[1].innerText}`).join("<br>");
+}
+
+setInterval(()=>{
+ if(!course||paused) return;
+
+ let t=Math.floor((Date.now()-startTime)/1000);
+ document.getElementById("chrono").innerText=format(t);
+
+ let reste=Math.ceil((departPrevu-Date.now())/1000);
+ document.getElementById("rebours").innerText=reste>0?reste:0;
+
+ if([30,10,8,6,4,2].includes(reste)) beep();
+
+ if(reste===0 && index<coureurs.length){
+  beep();beep();
+  let r=coureurs[index].row;
+  r.cells[2].innerText=format(t);
+  document.getElementById("etat").innerText="DOSSARD "+r.cells[0].innerText+" AU DÉPART";
+  document.getElementById("nom").innerText=r.cells[1].innerText;
+  index++;
+  departPrevu=Date.now()+60000;
+ }
+},200);
+</script>
+
+</body>
+</html>
